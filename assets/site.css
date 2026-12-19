@@ -1,4 +1,4 @@
-:root{--bg:#faf8f3;--side:#f1ede3;--ink:#26231e;--mute:#7a7366;--line:#dcd5c4;--acc:#8a3b2a}
+:root{--bg:#E6F5DC;--side:#AEC4A3;--ink:#26231e;--mute:#7a7366;--line:#dcd5c4;--acc:#8a3b2a}
 *{box-sizing:border-box}
 html{font-size:17px}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;line-height:1.9}
