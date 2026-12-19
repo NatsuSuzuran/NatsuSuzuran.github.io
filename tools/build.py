@@ -46,5 +46,7 @@ def build_book(b,data,date):
 if __name__=='__main__':
     date=sys.argv[2] if len(sys.argv)>2 else datetime.date.today().isoformat()
     build_book(BOOKS[0],json.load(open(sys.argv[1],encoding='utf-8')),date)
-    home=open(os.path.join(ROOT,'tools','home.html'),encoding='utf-8').read()
+    A,B='<!-- 总说明：从这一行往下可以直接改 -->','<!-- 总说明到此为止 -->'
+    old=open(os.path.join(ROOT,'index.html'),encoding='utf-8').read()
+    home=A+old.split(A)[1].split(B)[0]+B   # 保留 index.html 里手改过的总说明
     write('index.html',page('index.html','木户孝允史料中译',home,'home',date))
