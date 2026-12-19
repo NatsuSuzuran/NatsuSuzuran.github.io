@@ -42,3 +42,4 @@ footer{margin-top:2.5rem;color:var(--mute);font-size:.78rem;line-height:1.7}
 .side details li a{font-size:.9rem}
 ol.toc li.yr .months{display:flex;flex-wrap:wrap;gap:.1rem .9rem;padding:0 .2rem .6rem;font-size:.9rem}
 @media(max-width:800px){.side li.grp{width:100%}}
+article h3{font-size:1rem;margin:1.6em 0 .5em}
