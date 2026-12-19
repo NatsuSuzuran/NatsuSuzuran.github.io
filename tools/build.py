@@ -38,7 +38,7 @@ def side(up,on,sub=None):
     books=''
     for b in BOOKS:
         base='%stranslations/%s/'%(up,b['slug'])
-        if not os.path.exists(os.path.join(ROOT,'translations',b['slug'],'index.html')): continue
+        if on!=b['slug'] and not os.path.exists(os.path.join(ROOT,'translations',b['slug'],'index.html')): continue   # 还没生成过的书不进菜单；正在生成的这本要算上
         if not b.get('years'): books+=a(base+'index.html',b['zh'],on==b['slug']); continue
         nav_f=os.path.join(ROOT,'translations',b['slug'],'nav.json')
         items=json.load(open(nav_f,encoding='utf-8'))
