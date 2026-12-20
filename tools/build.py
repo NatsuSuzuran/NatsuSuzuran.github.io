@@ -4,13 +4,15 @@ json 由 tools/rtf2html.py 从 Scrivener 同步文件的 Draft 目录转出：{"
 一次生成一本；其他书的页面只刷新左侧菜单，正文和修订日期不动。
 加新书：在 BOOKS 里加一项。"years":True 表示按年分组（同步文件里标题为“明治X年（公历）干支”的
 空文件是年份，后面跟各月）；"until" 是发布到明治几年为止；"cut" 是某一篇从哪个段落起不发布。
-"parts":True 表示按篇分组（同步文件里标题为“上篇／中篇／下篇　……”的空文件是篇，后面跟各条）。
+"parts":True 表示按篇分组（同步文件里标题为“上篇／中篇／下篇　……”或“第X编　……”的空文件是篇／编，后面跟各条／各章；
+还没发布的编只建菜单和空页）。"unit" 是条目的量词（默认“篇”）。"upto" 是按篇分组的书发布到第几篇／编为止，后面的只留空页。
 "menu" 是左侧菜单里显示的书名（不给时用 "zh"）。BOOKS 的先后就是左侧菜单的先后。"""
 import json,sys,os,html,datetime,re,glob
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE="https://natsusuzuran.github.io/"
 NAME="木户孝允史料站"
 BOOKS=[{"slug":"kido-takayoshi-nikki","zh":"木户孝允日记","menu":"木户孝允日记（更新中）","full":"《木户孝允日记》","orig":"日本史籍协会编《木戸孝允日記》（第一册例言署昭和七年〔1932年〕十二月）","titles":{"1":"例言"},"years":True,"until":4,"cut":{"1":"译者说明"}},
+ {"slug":"shogiku-kido-ko-den","zh":"松菊木户公传","menu":"松菊木户公传（更新中）","full":"《松菊木户公传》","orig":"木户公传记编纂所（代表者妻木忠太）《松菊木戸公伝》（绪言署昭和二年〔1927年〕二月）","titles":{},"parts":True,"unit":"章","upto":1},
  {"slug":"kido-shogiku-ko-itsuji","zh":"木户松菊公逸事","full":"《木户松菊公逸事　史实考证》","orig":"妻木忠太《木戸松菊公逸事》（绪言署昭和七年〔1932年〕十一月）","titles":{"1":"绪言及目录"},"parts":True},
  {"slug":"kido-shogiku-ko-itsuwa","zh":"木户松菊公逸话","full":"《木户松菊公逸话　史实参照》","orig":"妻木忠太《木戸松菊公逸話》（绪言署昭和十年〔1935年〕三月）","titles":{"1":"绪言及目录"}}]
 CN={c:i for i,c in enumerate('元二三四五六七八九十',1)}; CN['正']=CN['一']=1
@@ -130,6 +132,8 @@ def build_years(b,data,date):
         body=f'<div class="crumb">{crumb}　/　<a href="{y["slug"]}.html">{y["short"]}</a>　/　{m["name"]}</div><h1>{lab(j)}</h1><article>\n{m["html"]}\n</article><nav class="pn">{pv}{nx}</nav>'
         P(m["slug"]+'.html',lab(j)+' - '+b['zh'],body,y["slug"])
 PARTSLUG={'上':'jo','中':'chu','下':'ge'}
+PARTRE=re.compile(r'([上中下])篇|第([一二三四五六七八九十]+)编')
+ITEMRE=re.compile(r'（([〇一二三四五六七八九十]+)）|第([一二三四五六七八九十]+)章')
 def cnum(s):
     """一／一〇／二一／五四（逐位写法）或 十二（十进写法）→ 数字"""
     if s and all(c in '〇一二三四五六七八九' for c in s) and len(s)>1: return int(''.join(str('〇一二三四五六七八九'.index(c)) for c in s))
@@ -139,13 +143,17 @@ def parts(b,data):
     front=[];ps=[]
     for k in sorted(data,key=int):
         t=data[k]['title']; h=data[k]['html']
-        m=re.match(r'([上中下])篇',t)
+        m=PARTRE.match(t)
         if m and not h.strip():
-            ps.append({"slug":PARTSLUG[m.group(1)],"title":t,"short":m.group(1)+'篇',"items":[]}); continue
+            if m.group(1): ps.append({"slug":PARTSLUG[m.group(1)],"title":t,"short":m.group(1)+'篇',"items":[]})
+            else: ps.append({"slug":"b%02d"%num(m.group(2)),"title":t,"short":'第%s编'%m.group(2),"items":[]})
+            continue
         if not h.strip(): continue
         if not ps: front.append((k,h)); continue
-        n=re.match(r'（([〇一二三四五六七八九十]+)）',t)
-        ps[-1]["items"].append({"k":k,"slug":"%s-%02d"%(ps[-1]["slug"],cnum(n.group(1))),"title":t,"html":h})
+        n=ITEMRE.match(t); no=cnum(n.group(1)) if n and n.group(1) else num(n.group(2)) if n else len(ps[-1]["items"])+1
+        ps[-1]["items"].append({"k":k,"slug":"%s-%02d"%(ps[-1]["slug"],no),"title":t,"html":h})
+    for i,p in enumerate(ps):
+        if i>=b.get('upto',99): p["items"]=[]
     return front,ps
 def build_parts(b,data,date):
     base='translations/%s/'%b['slug']; front,ps=parts(b,data)
@@ -155,17 +163,22 @@ def build_parts(b,data,date):
     P=lambda rel,title,body,sub:write(base+rel,page(base+rel,title,body,b['slug'],date,sub))
     flat=[(p,it) for p in ps for it in p["items"]]
     toc=''.join('<li><a href="%02d.html"><span>%s</span></a></li>'%(i,html.escape(b['titles'].get(k,data[k]['title']))) for i,(k,h) in enumerate(front))
-    toc+=''.join('<li><a href="%s.html"><span>%s</span><span class="n">%d 篇</span></a></li>'%(p["slug"],html.escape(p["title"]),len(p["items"])) for p in ps)
-    P('index.html',b['zh'],f'<h1>{b["full"]}中译</h1><div class="meta">原著：{b["orig"]}<br>共 {len(flat)} 篇，分{"、".join(p["short"] for p in ps)}</div><ol class="toc">{toc}</ol>','index')
+    u=b.get('unit','篇'); cnt=lambda p:'%d %s'%(len(p["items"]),u) if p["items"] else '尚未发布'
+    toc+=''.join('<li><a href="%s.html"><span>%s</span><span class="n">%s</span></a></li>'%(p["slug"],html.escape(p["title"]),cnt(p)) for p in ps)
+    done=[p for p in ps if p["items"]]
+    meta=f'共 {len(flat)} {u}，分{"、".join(p["short"] for p in ps)}' if len(done)==len(ps) else f'已发布：{"、".join(html.escape(b["titles"].get(k,data[k]["title"])) for k,h in front)}及{"、".join(p["short"] for p in done)}（共 {len(flat)} {u}），其余各编陆续发布'
+    P('index.html',b['zh'],f'<h1>{b["full"]}中译</h1><div class="meta">原著：{b["orig"]}<br>{meta}</div><ol class="toc">{toc}</ol>','index')
     crumb='<a href="index.html">%s</a>'%b['zh']
     for i,(k,h) in enumerate(front):
         t=b['titles'].get(k,data[k]['title']); pp=h.split('\n\n')
         if re.sub(r'<[^>]+>','',pp[0]).strip()==t: pp=pp[1:]
-        nx='<a href="%s.html">%s →</a>'%(ps[0]["slug"],html.escape(ps[0]["title"])) if ps else '<span></span>'
-        P('%02d.html'%i,t+' - '+b['zh'],f'<div class="crumb">{crumb}　/　{html.escape(t)}</div><h1>{html.escape(t)}</h1><article>\n{(chr(10)*2).join(pp)}\n</article><nav class="pn"><span></span>{nx}</nav>','%02d'%i)
+        nx=('<a href="%02d.html">%s →</a>'%(i+1,html.escape(b['titles'].get(front[i+1][0],data[front[i+1][0]]['title']))) if i+1<len(front) else
+            '<a href="%s.html">%s →</a>'%(ps[0]["slug"],html.escape(ps[0]["title"])) if ps else '<span></span>')
+        pv='<a href="%02d.html">← %s</a>'%(i-1,html.escape(b['titles'].get(front[i-1][0],data[front[i-1][0]]['title']))) if i else '<span></span>'
+        P('%02d.html'%i,t+' - '+b['zh'],f'<div class="crumb">{crumb}　/　{html.escape(t)}</div><h1>{html.escape(t)}</h1><article>\n{(chr(10)*2).join(pp)}\n</article><nav class="pn">{pv}{nx}</nav>','%02d'%i)
     for p in ps:
         toc=''.join('<li><a href="%s.html"><span>%s</span></a></li>'%(it["slug"],html.escape(it["title"])) for it in p["items"])
-        P(p["slug"]+'.html',p["short"]+' - '+b['zh'],f'<div class="crumb">{crumb}　/　{p["short"]}</div><h1>{html.escape(p["title"])}</h1><div class="meta">共 {len(p["items"])} 篇</div><ol class="toc">{toc}</ol>',p["slug"])
+        P(p["slug"]+'.html',p["short"]+' - '+b['zh'],f'<div class="crumb">{crumb}　/　{p["short"]}</div><h1>{html.escape(p["title"])}</h1><div class="meta">{"共 %d %s"%(len(p["items"]),b.get("unit","篇")) if p["items"] else "尚未发布"}</div><ol class="toc">{toc}</ol>',p["slug"])
     def lab(j,cur):
         q,it=flat[j]
         return html.escape(it["title"] if q is cur else q["short"]+'　'+it["title"])
@@ -174,8 +187,10 @@ def build_parts(b,data,date):
         nx='<a href="%s.html">%s →</a>'%(flat[j+1][1]["slug"],lab(j+1,p)) if j+1<len(flat) else '<span></span>'
         pp=it["html"].split('\n\n')
         bare=re.sub(r'^（[〇一二三四五六七八九十]+）','',it["title"])
-        if re.sub(r'<[^>]+>','',pp[0]).strip()==bare: pp=pp[1:]   # 正文首行是去掉序号的篇题，与页面标题重复
-        no=re.match(r'（[〇一二三四五六七八九十]+）',it["title"]).group(0)
+        tx=lambda q:re.sub(r'<[^>]+>','',q).strip()
+        if pp and tx(pp[0])==p["title"]: pp=pp[1:]   # 正文首行是编名（每编第一章）
+        if pp and tx(pp[0]) in (bare,it["title"]): pp=pp[1:]   # 正文首行是篇题／章题，与页面标题重复
+        n=ITEMRE.match(it["title"]); no=n.group(0) if n else it["title"]
         body=f'<div class="crumb">{crumb}　/　<a href="{p["slug"]}.html">{p["short"]}</a>　/　{no}</div><h1>{html.escape(it["title"])}</h1><article>\n{(chr(10)*2).join(pp)}\n</article><nav class="pn">{pv}{nx}</nav>'
         P(it["slug"]+'.html',it["title"]+' - '+b['zh'],body,p["slug"])
 if __name__=='__main__':
