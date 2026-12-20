@@ -11,3 +11,5 @@
 
 slug 见 `tools/build.py` 的 `BOOKS`。一次生成一本，其他书的页面只刷新左侧菜单。
 日记（kido-takayoshi-nikki）按年分组，网址为 `m年-月.html`（闰月加 r），发布到哪一年由 `until` 控制。
+逸事（kido-shogiku-ko-itsuji）按篇分组，网址为 `jo.html`／`chu.html`／`ge.html`（上中下篇）和 `jo-01.html`（篇名加篇内序号），`00.html` 是原书目录。
+左侧菜单的先后照 `BOOKS` 的先后；`menu` 是菜单里显示的书名。
