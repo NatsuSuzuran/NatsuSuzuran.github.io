@@ -12,7 +12,7 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE="https://natsusuzuran.github.io/"
 NAME="木户孝允史料站"
 BOOKS=[{"slug":"kido-takayoshi-nikki","zh":"木户孝允日记","menu":"木户孝允日记（更新中）","full":"《木户孝允日记》","orig":"日本史籍协会编《木戸孝允日記》（第一册例言署昭和七年〔1932年〕十二月）","titles":{"1":"例言"},"years":True,"until":4,"cut":{"1":"译者说明"}},
- {"slug":"shogiku-kido-ko-den","zh":"松菊木户公传","menu":"松菊木户公传（更新中）","full":"《松菊木户公传》","orig":"木户公传记编纂所（代表者妻木忠太）《松菊木戸公伝》（绪言署昭和二年〔1927年〕二月）","titles":{},"parts":True,"unit":"章","upto":1},
+ {"slug":"shogiku-kido-ko-den","zh":"松菊木户公传","full":"《松菊木户公传》","orig":"木户公传记编纂所（代表者妻木忠太）《松菊木戸公伝》（绪言署昭和二年〔1927年〕二月）","titles":{},"parts":True,"unit":"章"},
  {"slug":"kido-shogiku-ko-itsuji","zh":"木户松菊公逸事","full":"《木户松菊公逸事　史实考证》","orig":"妻木忠太《木戸松菊公逸事》（绪言署昭和七年〔1932年〕十一月）","titles":{"1":"绪言及目录"},"parts":True},
  {"slug":"kido-shogiku-ko-itsuwa","zh":"木户松菊公逸话","full":"《木户松菊公逸话　史实参照》","orig":"妻木忠太《木戸松菊公逸話》（绪言署昭和十年〔1935年〕三月）","titles":{"1":"绪言及目录"}}]
 CN={c:i for i,c in enumerate('元二三四五六七八九十',1)}; CN['正']=CN['一']=1
