@@ -6,12 +6,16 @@ json 由 tools/rtf2html.py 从 Scrivener 同步文件的 Draft 目录转出：{"
 空文件是年份，后面跟各月）；"until" 是发布到明治几年为止；"cut" 是某一篇从哪个段落起不发布。
 "parts":True 表示按篇分组（同步文件里标题为“上篇／中篇／下篇　……”或“第X编　……”的空文件是篇／编，后面跟各条／各章；
 还没发布的编只建菜单和空页）。"unit" 是条目的量词（默认“篇”）。"upto" 是按篇分组的书发布到第几篇／编为止，后面的只留空页。
-"menu" 是左侧菜单里显示的书名（不给时用 "zh"）。BOOKS 的先后就是左侧菜单的先后。"""
+"menu" 是左侧菜单里显示的书名（不给时用 "zh"）。BOOKS 的先后就是左侧菜单的先后。
+"firstline":True 表示篇名、条目标题都取正文首行（同步文件的文件名写不全）：首行末尾的日期另起一行加粗，编者注另起一行。
+只更新个别篇章：python3 tools/build.py --update <slug> <json> [修订日期]。json 只需放有改动的篇章，外加它们所属的年／篇／编的空标题文件；
+只换这些页的正文和页脚日期，标题有变化时会报错，改用整本生成。"""
 import json,sys,os,html,datetime,re,glob
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE="https://natsusuzuran.github.io/"
 NAME="木户孝允史料站"
 BOOKS=[{"slug":"kido-takayoshi-nikki","zh":"木户孝允日记","menu":"木户孝允日记（更新中）","full":"《木户孝允日记》","orig":"日本史籍协会编《木戸孝允日記》（第一册例言署昭和七年〔1932年〕十二月）","titles":{"1":"例言"},"years":True,"until":4,"cut":{"1":"译者说明"}},
+ {"slug":"kido-takayoshi-ibunshu","zh":"木户孝允遗文集","menu":"木户孝允遗文集（未完）","full":"《木户孝允遗文集》","orig":"妻木忠太《木戸孝允遺文集》（绪言署昭和十七年〔1942年〕六月）","titles":{},"parts":True,"unit":"件","firstline":True},
  {"slug":"shogiku-kido-ko-den","zh":"松菊木户公传","full":"《松菊木户公传》","orig":"木户公传记编纂所（代表者妻木忠太）《松菊木戸公伝》（绪言署昭和二年〔1927年〕二月）","titles":{},"parts":True,"unit":"章"},
  {"slug":"kido-shogiku-ko-itsuji","zh":"木户松菊公逸事","full":"《木户松菊公逸事　史实考证》","orig":"妻木忠太《木戸松菊公逸事》（绪言署昭和七年〔1932年〕十一月）","titles":{"1":"绪言及目录"},"parts":True},
  {"slug":"kido-shogiku-ko-itsuwa","zh":"木户松菊公逸话","full":"《木户松菊公逸话　史实参照》","orig":"妻木忠太《木戸松菊公逸話》（绪言署昭和十年〔1935年〕三月）","titles":{"1":"绪言及目录"}}]
@@ -132,29 +136,49 @@ def build_years(b,data,date):
         body=f'<div class="crumb">{crumb}　/　<a href="{y["slug"]}.html">{y["short"]}</a>　/　{m["name"]}</div><h1>{lab(j)}</h1><article>\n{m["html"]}\n</article><nav class="pn">{pv}{nx}</nav>'
         P(m["slug"]+'.html',lab(j)+' - '+b['zh'],body,y["slug"])
 PARTSLUG={'上':'jo','中':'chu','下':'ge'}
-PARTRE=re.compile(r'([上中下])篇|第([一二三四五六七八九十]+)编')
-ITEMRE=re.compile(r'（([〇一二三四五六七八九十]+)）|第([一二三四五六七八九十]+)章')
+PARTRE=re.compile(r'([上中下])篇|第([一二三四五六七八九十]+)[编篇]')
+ITEMRE=re.compile(r'（([〇一二三四五六七八九十]+)）|第([一二三四五六七八九十]+)章|([一二三四五六七八九十]+)、')
 def cnum(s):
     """一／一〇／二一／五四（逐位写法）或 十二（十进写法）→ 数字"""
     if s and all(c in '〇一二三四五六七八九' for c in s) and len(s)>1: return int(''.join(str('〇一二三四五六七八九'.index(c)) for c in s))
     return num(s)
+plain=lambda q:re.sub(r'<[^>]+>','',q).strip()
+def firstline(h):
+    """首行拆成 (标题, 去掉标题后的正文)。首行末尾的日期去括号加粗、编者注照录，各另起一行。"""
+    ps=h.split('\n\n'); t=plain(ps[0]); note=date=''
+    m=re.search(r'（(?:编者注|译者注)：[^（）]*）$',t)
+    if m: note=m.group(0); t=t[:m.start()].strip()
+    m=re.search(r'　((?:明治|庆应|元治|文久|万延|安政|嘉永)\S*年\S*)$',t) or re.search(r'（((?:明治|庆应|元治|文久|万延|安政|嘉永)[^（）]*)）$',t)
+    if m: date=m.group(1); t=t[:m.start()].strip()
+    add=(['<p><strong>'+date+'</strong></p>'] if date else [])+(['<p>'+note+'</p>'] if note else [])
+    return t,'\n\n'.join(add+ps[1:])
 def parts(b,data):
     """按篇分组：返回 (目录等前置篇, [篇]）。篇={slug,title,short,items:[{k,slug,title,html}]}。"""
     front=[];ps=[]
     for k in sorted(data,key=int):
         t=data[k]['title']; h=data[k]['html']
         m=PARTRE.match(t)
+        if m and b.get('firstline'):   # 篇名写在正文首行，文件里没有别的内容；还没译的篇是空文件，用文件名
+            assert len([q for q in h.split('\n\n') if q.strip()])<2,t
+            t=plain(h) or t.replace(' ','　'); h=''
         if m and not h.strip():
             if m.group(1): ps.append({"slug":PARTSLUG[m.group(1)],"title":t,"short":m.group(1)+'篇',"items":[]})
-            else: ps.append({"slug":"b%02d"%num(m.group(2)),"title":t,"short":'第%s编'%m.group(2),"items":[]})
+            else: ps.append({"slug":"b%02d"%num(m.group(2)),"title":t,"short":m.group(0),"items":[]})
             continue
         if not h.strip(): continue
         if not ps: front.append((k,h)); continue
-        n=ITEMRE.match(t); no=cnum(n.group(1)) if n and n.group(1) else num(n.group(2)) if n else len(ps[-1]["items"])+1
+        if b.get('firstline'): t,h=firstline(h)
+        n=ITEMRE.match(t); no=cnum(n.group(1)) if n and n.group(1) else num(n.group(2) or n.group(3)) if n else len(ps[-1]["items"])+1
         ps[-1]["items"].append({"k":k,"slug":"%s-%02d"%(ps[-1]["slug"],no),"title":t,"html":h})
     for i,p in enumerate(ps):
         if i>=b.get('upto',99): p["items"]=[]
     return front,ps
+def itembody(p,it):
+    pp=it["html"].split('\n\n')
+    bare=re.sub(r'^（[〇一二三四五六七八九十]+）','',it["title"])
+    if pp and plain(pp[0])==p["title"]: pp=pp[1:]   # 正文首行是编名（每编第一章）
+    if pp and plain(pp[0]) in (bare,it["title"]): pp=pp[1:]   # 正文首行是篇题／章题，与页面标题重复
+    return pp
 def build_parts(b,data,date):
     base='translations/%s/'%b['slug']; front,ps=parts(b,data)
     nav=[["index.html","总目"]]+[["%02d.html"%i,b['titles'].get(k,data[k]['title'])] for i,(k,h) in enumerate(front)]+[[p["slug"]+".html",p["title"]] for p in ps]
@@ -166,7 +190,7 @@ def build_parts(b,data,date):
     u=b.get('unit','篇'); cnt=lambda p:'%d %s'%(len(p["items"]),u) if p["items"] else '尚未发布'
     toc+=''.join('<li><a href="%s.html"><span>%s</span><span class="n">%s</span></a></li>'%(p["slug"],html.escape(p["title"]),cnt(p)) for p in ps)
     done=[p for p in ps if p["items"]]
-    meta=f'共 {len(flat)} {u}，分{"、".join(p["short"] for p in ps)}' if len(done)==len(ps) else f'已发布：{"、".join(html.escape(b["titles"].get(k,data[k]["title"])) for k,h in front)}及{"、".join(p["short"] for p in done)}（共 {len(flat)} {u}），其余各编陆续发布'
+    meta=f'共 {len(flat)} {u}，分{"、".join(p["short"] for p in ps)}' if len(done)==len(ps) else f'已发布：{"、".join(html.escape(b["titles"].get(k,data[k]["title"])) for k,h in front)}及{"、".join(p["short"] for p in done)}（共 {len(flat)} {u}），{"、".join(p["short"] for p in ps if not p["items"])}尚未发布'
     P('index.html',b['zh'],f'<h1>{b["full"]}中译</h1><div class="meta">原著：{b["orig"]}<br>{meta}</div><ol class="toc">{toc}</ol>','index')
     crumb='<a href="index.html">%s</a>'%b['zh']
     for i,(k,h) in enumerate(front):
@@ -185,15 +209,43 @@ def build_parts(b,data,date):
     for j,(p,it) in enumerate(flat):
         pv='<a href="%s.html">← %s</a>'%(flat[j-1][1]["slug"],lab(j-1,p)) if j else '<span></span>'
         nx='<a href="%s.html">%s →</a>'%(flat[j+1][1]["slug"],lab(j+1,p)) if j+1<len(flat) else '<span></span>'
-        pp=it["html"].split('\n\n')
-        bare=re.sub(r'^（[〇一二三四五六七八九十]+）','',it["title"])
-        tx=lambda q:re.sub(r'<[^>]+>','',q).strip()
-        if pp and tx(pp[0])==p["title"]: pp=pp[1:]   # 正文首行是编名（每编第一章）
-        if pp and tx(pp[0]) in (bare,it["title"]): pp=pp[1:]   # 正文首行是篇题／章题，与页面标题重复
-        n=ITEMRE.match(it["title"]); no=n.group(0) if n else it["title"]
+        pp=itembody(p,it)
+        n=ITEMRE.match(it["title"]); no=n.group(0).rstrip('、') if n else it["title"]
         body=f'<div class="crumb">{crumb}　/　<a href="{p["slug"]}.html">{p["short"]}</a>　/　{no}</div><h1>{html.escape(it["title"])}</h1><article>\n{(chr(10)*2).join(pp)}\n</article><nav class="pn">{pv}{nx}</nav>'
         P(it["slug"]+'.html',it["title"]+' - '+b['zh'],body,p["slug"])
+def update(b,data,date):
+    """只换个别页面的正文和页脚日期，返回有变化的文件名。"""
+    if b.get('years'):
+        front,ys=nikki(b,data); L=[(m["slug"],None,m["html"]) for y in ys for m in y["months"]]
+        for k,h in front:
+            ps=h.split('\n\n'); cut=b.get('cut',{}).get(k)
+            if cut: ps=ps[:[n for n,p in enumerate(ps) if plain(p).startswith(cut)][0]]
+            if plain(ps[0])==b['titles'][k]: ps=ps[1:]
+            L.append(('%02d'%(int(k)-1),b['titles'][k],'\n\n'.join(ps)))
+    elif b.get('parts'):
+        front,qs=parts(b,data); L=[(it["slug"],it["title"],'\n\n'.join(itembody(p,it))) for p in qs for it in p["items"]]
+        for k,h in front:
+            t=b['titles'].get(k,data[k]['title']); pp=h.split('\n\n')
+            L.append(('%02d'%(int(k)-1),t,'\n\n'.join(pp[1:] if plain(pp[0])==t else pp)))
+    else:
+        L=[]
+        for k in data:
+            t=b['titles'].get(k,data[k]['title']); ps=data[k]['html'].split('\n\n'); h1,ps[0]=head(ps[0],t)
+            L.append(('%02d'%int(k),h1 if k not in b['titles'] else t,'\n\n'.join(p for p in ps if p)))
+    done=[]
+    for slug,t,h in L:
+        f=os.path.join(ROOT,'translations',b['slug'],slug+'.html'); s=open(f,encoding='utf-8').read()
+        old=re.search(r'<h1>(.*?)</h1>',s).group(1)
+        assert t is None or html.escape(t)==old,'标题有变化，改用整本生成：%s → %s'%(old,t)
+        i=s.index('<article>\n')+10; j=s.index('\n</article>',i)
+        if s[i:j]==h: continue
+        s=s[:i]+h+s[j:]; s=re.sub(r'(<footer>最后修订：)[0-9-]+',lambda m:m.group(1)+date,s)
+        open(f,'w',encoding='utf-8').write(s); done.append(slug)
+    return done
 if __name__=='__main__':
+    if sys.argv[1]=='--update':
+        b=[x for x in BOOKS if x['slug']==sys.argv[2]][0]
+        print(b['zh'],update(b,json.load(open(sys.argv[3],encoding='utf-8')),sys.argv[4] if len(sys.argv)>4 else datetime.date.today().isoformat())); sys.exit()
     slug,src=sys.argv[1],sys.argv[2]
     date=sys.argv[3] if len(sys.argv)>3 else datetime.date.today().isoformat()
     b=[x for x in BOOKS if x['slug']==slug][0]
